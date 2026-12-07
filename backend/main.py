@@ -57,8 +57,21 @@ async def lifespan(app):
 
 # 로그에 붙일 사용자 번호 (요청이 들어올 때 DB를 묻지 않는다).
 #   토큰 없이 온 요청 → 이미 알아낸 더미 사용자 번호
-#   토큰이 있는 요청  → 처음엔 '모름'. books_api / users_api 가 토큰으로 사용자를 찾은 뒤 devlog.set_user 로 채운다
-devlog.user_lookup = lambda scope: None if auth.token_from_scope(scope) else books_repo.known_user_id()
+#   토큰이 있는 요청  → 같은 토큰으로 /api 를 부른 적이 있으면 그때 찾은 번호 (devlog 가 서버 메모리에 기억, 2026-11-30)
+#                       처음 보는 토큰이면 '모름'. books_api / users_api 가 토큰으로 사용자를 찾은 뒤 devlog.set_user 로 채우고 기억한다
+#   그래서 DB 를 쓰지 않는 /validate · /correct · /suggest · /question · /log/ui 로그에도 번호가 붙는다
+def _log_key(scope):
+    token = auth.token_from_scope(scope)
+    return auth.hash_token(token) if token else None
+
+
+def _log_user(scope):
+    key = _log_key(scope)
+    return devlog.remembered(key) if key else books_repo.known_user_id()
+
+
+devlog.token_key = _log_key
+devlog.user_lookup = _log_user
 
 app = FastAPI(lifespan=lifespan)
 app.add_middleware(devlog.RequestLog)     # 모든 요청을 logs/request_날짜.log 에 적는다 (경로 · 응답 코드 · 걸린 시간)

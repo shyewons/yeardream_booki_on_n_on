@@ -1,0 +1,55 @@
+/* 정보 화면 (2026-11-30 낙준): 최근 고친 문장(RecentFixesPage.css)과 같은 목장 배경 + 크림 패널. 패널 안쪽만 스크롤된다. */
+body:has(.about) { margin: 0; background: var(--color-outside); }
+.about {
+    width: 1024px;
+    max-width: 100%;
+    height: 768px;
+    margin-inline: auto;
+    padding: 22px 56px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    background: #bce580 url('./assets/backgrounds/farm-meadow.png') center / cover no-repeat;
+    color: var(--color-text);
+}
+.about, .about *, .about *::before, .about *::after { box-sizing: border-box; }
+.about :is(h1, h2, p, ul, dl, dd) { margin: 0; }
+.about :is(p, dd, td, span) { word-break: keep-all; overflow-wrap: anywhere; }
+.about__header { min-height: 48px; display: flex; align-items: center; }
+.about__panel {
+    flex: 1;
+    min-height: 0;
+    padding: 22px 24px 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border: 2px solid var(--color-button-border);
+    border-radius: 48px;
+    background: linear-gradient(145deg, var(--color-cream-light), var(--color-cream), var(--color-cream-bottom));
+    box-shadow: inset 0 3px 3px #fffdf0cc, 0 5px 0 #a98b3b40, 0 9px 16px #435b322e;
+}
+.about__panel > h1 { padding-inline: 12px; }
+.about__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    font-size: var(--font-support);
+    line-height: var(--line-body);
+}
+.about__scroll h2 { margin-top: 10px; font-size: var(--font-description); font-weight: var(--weight-bold); }
+.about__lead { font-size: var(--font-description); }
+.about__team { list-style: none; padding: 0; display: grid; gap: 6px; }
+.about__team li { display: grid; grid-template-columns: 240px 1fr; gap: 12px; }
+.about__stack { display: grid; gap: 6px; }
+.about__stack div { display: grid; grid-template-columns: 160px 1fr; gap: 12px; }
+.about__stack dt { font-weight: var(--weight-semibold); }
+.about__table { overflow-x: auto; }
+.about__table table { width: 100%; border-collapse: collapse; font-size: var(--font-support); }
+.about__table :is(th, td) { padding: 6px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-border); }
+.about__table th { font-weight: var(--weight-semibold); white-space: nowrap; }
+.about__note { color: var(--color-muted); }
+.about__kanana { font-weight: var(--weight-bold); }

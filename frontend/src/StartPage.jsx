@@ -2,7 +2,8 @@ import logo from './assets/icons/buksilbuksil-logo.png'
 import './StartPage.css'
 
 // 사용자 확인은 App이 담당하고, 이 화면은 전달받은 상태만 표시한다.
-export default function StartPage({ status, error, onStart, onRetry }) {
+// 아래 구석: 왼쪽 'Powered by Kanana'(Kanana Open License 표시 의무), 오른쪽 '정보' 버튼(onAbout → 정보 화면, 2026-11-30)
+export default function StartPage({ status, error, onStart, onRetry, onAbout }) {
   return (
     <main className="start-screen" aria-label="북실북실 시작">
       <div className="start-screen__content">
@@ -28,6 +29,8 @@ export default function StartPage({ status, error, onStart, onRetry }) {
           )}
         </div>
       </div>
+      <p className="start-screen__kanana">Powered by Kanana</p>
+      {onAbout && <button className="ui-button ui-button--secondary ui-button--small start-screen__about" type="button" onClick={onAbout}>정보</button>}
     </main>
   )
 }

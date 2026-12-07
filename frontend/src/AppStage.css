@@ -1,18 +1,30 @@
-/* 화면 키우기 (App.jsx 의 .app-stage, 2026-11-23 낙준).
-   모든 화면은 1024 × 768 기준으로 디자인되어 있다. 창이 그보다 크면 비율을 지킨 채 가로 · 세로 중 먼저 꽉 차는 쪽에 맞춰
-   통째로 키워(--stage-scale, 1 이상) 가운데에 놓는다. 창이 작으면 배율 1 = 지금까지와 같다 (줄이지는 않는다).
-   남는 위아래 · 양옆은 각 화면의 body 배경색(--color-outside)이 채운다. */
+/* 화면 맞추기 (App.jsx 의 .app-frame · .app-stage, 2026-11-23 낙준 · 2026-11-30 줄이기 추가).
+   모든 화면은 1024 × 768 기준으로 디자인되어 있다. 비율을 지킨 채 가로 · 세로 중 먼저 꽉 차는 쪽에 맞춰
+   통째로 키우거나 줄여(--stage-scale, 최소 0.6) 가운데에 놓는다.
+   남는 위아래 · 양옆은 각 화면의 body 배경색(--color-outside)이 채운다.
+   .app-frame 은 눈에 보이는 크기(배율을 곱한 크기)로 자리를 잡고 넘치는 것은 잘라, 창 안에 다 들어가면 페이지가 스크롤되지 않게 한다.
+   (transform 은 보이는 크기만 바꾸고 원래 자리 1024 × 768 은 그대로 차지하므로, 틀이 없으면 줄였을 때 스크롤바와 빈 공간이 생긴다) */
+html, body { overscroll-behavior: none; }   /* 트랙패드 · 휠로 끝에서 화면이 튕기지 않게 */
+
+.app-frame {
+    position: relative;
+    width: var(--frame-w);
+    height: var(--frame-h);
+    overflow: hidden;
+}
+
 .app-stage {
     --stage-scale: 1;
     --stage-top: 0px;
-    width: 100%;
-    max-width: 1024px;
-    margin: var(--stage-top) auto 0;
+    --stage-left: 0px;
+    width: 1024px;
+    margin: var(--stage-top) 0 0 var(--stage-left);
     transform: scale(var(--stage-scale));
-    transform-origin: top center;
+    transform-origin: top left;
 }
 
-/* 인쇄(책 출력 PDF)는 키우지 않는다: 쪽 크기 · 배율은 BookPrintPage.css 가 정한다 */
+/* 인쇄(책 출력 PDF)는 키우거나 줄이지 않는다: 쪽 크기 · 배율은 BookPrintPage.css 가 정한다 */
 @media print {
+    .app-frame { width: auto; height: auto; overflow: visible; }
     .app-stage { width: auto; max-width: none; margin: 0; transform: none; }
 }

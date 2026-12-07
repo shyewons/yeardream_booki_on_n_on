@@ -14,8 +14,11 @@
 모든 줄의 모양: {"time": 시각, "user": 사용자 번호, "label": 이름, "data": 내용}
   user 는 그 요청을 보낸 사용자의 번호(users.id)다. 별명은 적지 않는다. 사용자를 아직 모르면 null (서버 시작 기록, DB에 닿기 전의 요청).
   요청이 들어오면 RequestLog 가 user_lookup(scope) 으로 사용자를 알아내고, 그 요청 안에서 적는 모든 로그에 같은 번호가 붙는다.
-  지금은 더미 사용자 한 명이라 main.py 가 user_lookup 을 '이미 알아낸 더미 사용자 번호'로 연결해 둔다.
-  ★ 로그인이 붙으면 main.py 의 user_lookup 한 곳만 '요청의 토큰 → 사용자 번호'로 바꾸면 된다.
+  사용자 번호는 DB 를 쓰는 /api 요청에서 서버가 토큰으로 직접 찾는다 (set_user). 이때 '토큰 해시 → 번호'를 서버 메모리에 기억해 두고(remember),
+  DB 를 쓰지 않는 /validate · /correct · /suggest · /question · /log/ui 요청은 같은 토큰이면 그 번호를 붙인다 (main.py 의 user_lookup, 2026-11-30).
+    · 번호는 서버가 찾은 것이라 화면이 바꿔 보낼 수 없다 (화면은 번호를 보내지 않는다)
+    · 토큰이 바뀌면(새 별명) 해시가 달라 저절로 새 번호를 따라간다. 401(맞는 사용자 없음)이 나면 그 토큰의 기억을 지운다
+    · 기억은 최대 MAX_KNOWN 개. 서버를 다시 켠 직후에는 그 토큰의 첫 /api 요청 전까지 null 일 수 있다
 
 글 내용(문장)은 writing 파일에만 들어간다. 나머지 파일에는 번호와 개수만 적는다.
 logs/ 는 .gitignore 에 있어 깃에 올라가지 않는다. 오래된 파일은 자동으로 지우지 않으니 필요할 때 직접 지운다.
@@ -26,6 +29,7 @@ logs/ 는 .gitignore 에 있어 깃에 올라가지 않는다. 오래된 파일�
 """
 import contextvars
 import json
+from collections import OrderedDict
 import os
 import threading
 import time
@@ -36,6 +40,9 @@ CHANNELS = ("request", "error", "action", "model", "ui", "server", "writing")
 MAX_UI_EVENT = 40          # 화면이 보내는 동작 이름 최대 글자 수
 MAX_UI_DATA = 2000         # 화면이 보내는 덧붙임 자료 최대 글자 수 (JSON 으로 바꾼 길이)
 _lock = threading.Lock()
+MAX_KNOWN = 1000           # 기억해 두는 '토큰 해시 → 사용자 번호' 최대 개수 (넘으면 가장 오래 안 쓴 것부터 버린다)
+_known = OrderedDict()     # 토큰 해시 → 사용자 번호 (서버 메모리. 다시 켜면 비어 있다)
+_known_lock = threading.Lock()
 
 # 지금 처리 중인 요청의 사용자. 요청마다 새 상자({"user": 번호})를 만들어 두고, 그 요청 안의 코드가 같은 상자를 본다
 # (상자를 쓰는 이유: 요청 처리 도중 다른 스레드에서 사용자를 알아내도 같은 요청의 로그에 반영되게 하려고).
@@ -43,8 +50,42 @@ _request = contextvars.ContextVar("devlog_request", default=None)
 
 
 def user_lookup(scope):
-    """요청(scope) → 사용자 번호. 기본은 '모름'. main.py 가 실제 함수로 바꿔 끼운다 (로그인이 붙으면 토큰을 읽는 함수로)."""
+    """요청(scope) → 사용자 번호. 기본은 '모름'. main.py 가 실제 함수로 바꿔 끼운다 (토큰 해시로 remembered 를 찾는다)."""
     return None
+
+
+def token_key(scope):
+    """요청(scope) → 토큰 해시 (기억의 열쇠). 기본은 '없음'. main.py 가 auth 의 함수로 바꿔 끼운다."""
+    return None
+
+
+def remember(key, user_id) -> None:
+    """토큰 해시 → 사용자 번호를 기억한다 (set_user 가 부른다)."""
+    if not key or user_id is None:
+        return
+    with _known_lock:
+        _known[key] = user_id
+        _known.move_to_end(key)
+        while len(_known) > MAX_KNOWN:
+            _known.popitem(last=False)
+
+
+def remembered(key):
+    """기억해 둔 사용자 번호. 모르면 None."""
+    if not key:
+        return None
+    with _known_lock:
+        uid = _known.get(key)
+        if uid is not None:
+            _known.move_to_end(key)
+        return uid
+
+
+def forget(key) -> None:
+    """그 토큰의 기억을 지운다 (401 이 났을 때)."""
+    if key:
+        with _known_lock:
+            _known.pop(key, None)
 
 
 def set_user(user_id) -> None:
@@ -52,6 +93,7 @@ def set_user(user_id) -> None:
     box = _request.get()
     if box is not None and user_id is not None:
         box["user"] = user_id
+        remember(box.get("key"), user_id)              # 같은 토큰의 다른 요청(교정 · 화면 기록 등)에도 붙도록 기억한다
 
 
 def current_user():
@@ -119,10 +161,11 @@ class RequestLog:
             return
         start, seen = time.perf_counter(), {"status": None}
         try:
+            key = token_key(scope)
             who = user_lookup(scope)
         except Exception:                                  # 사용자를 못 알아내도 요청은 그대로 처리한다
-            who = None
-        token = _request.set({"user": who})                # 이 요청 안에서 적는 모든 로그에 이 사용자가 붙는다
+            key, who = None, None
+        token = _request.set({"user": who, "key": key})    # 이 요청 안에서 적는 모든 로그에 이 사용자가 붙는다
 
         async def send_and_note(message):
             if message.get("type") == "http.response.start":
@@ -139,6 +182,8 @@ class RequestLog:
             raise
         finally:
             write("request", f"{info['method']} {info['path']}", {**info, "status": seen["status"], "ms": round((time.perf_counter() - start) * 1000, 1)})
+            if seen["status"] == 401:                      # 맞는 사용자가 없는 토큰 → 기억을 지운다
+                forget(key)
             _request.reset(token)
 
 

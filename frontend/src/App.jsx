@@ -9,11 +9,20 @@ import PostDetailPage from "./PostDetailPage.jsx";  // 작성한 글 조회 페�
 import WritePage from "./WritePage.jsx";            // 글쓰기 페이지
 import StartPage from "./StartPage.jsx";            // 서비스 시작 화면
 import BookPrintPage from "./BookPrintPage.jsx";    // 책 출력 (책 보기 + PDF 저장) 페이지
+import AboutPage from "./AboutPage.jsx";            // 정보 (만든 사람 · 기술 · 라이선스) 페이지
 import "./AppStage.css";                            // 화면 키우기 (.app-stage)
 
-// 모든 화면의 기준 크기 (각 화면 CSS 의 width: 1024px · min-height: 768px). 창이 더 크면 이 비율로 키운다
+// 모든 화면의 기준 크기 (각 화면 CSS 의 width: 1024px · min-height: 768px). 창 크기에 맞춰 이 비율로 키우거나 줄인다
 const STAGE_W = 1024;
 const STAGE_H = 768;
+// 줄일 때의 최소 배율 (2026-11-30). 0.6 이면 본문 24px → 약 14px. 이보다 작은 창은 0.6 으로 두고 페이지를 스크롤해서 본다
+const STAGE_MIN = 0.6;
+
+// 입력칸에 글자를 쓰는 중인지 (화면 키보드가 올라와 창 높이가 줄어도 배율을 바꾸지 않으려고)
+function typing() {
+    const el = document.activeElement;
+    return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+}
 
 
 export default function App() {
@@ -26,6 +35,7 @@ export default function App() {
     // postList: 글 리스트 (책 한 권에 쓴 글 목록)
     // postDetail: 작성한 글 조회
     // write: 글쓰기
+    // about: 정보 (시작 화면의 '정보' 버튼)
     const [page, setPage] = useState("checking");
 
     // 글 리스트 · 글 조회 · 글쓰기 화면이 쓰는 값
@@ -47,16 +57,30 @@ export default function App() {
     const [writeHistory, setWriteHistory] = useState(false);
     // writeSpread: 쓴 문장이 있는 글을 연다고 알고 들어왔는지 (글 보기의 고쳐쓰기 · 이어서 쓰기). 참이면 불러오는 동안에도 일기를 펼친 책으로 그린다
     const [writeSpread, setWriteSpread] = useState(false);
-    // 화면 키우기: 창(스크롤바 뺀 크기)이 1024 × 768 보다 크면 가로 · 세로 중 먼저 꽉 차는 쪽에 맞춘 배율. 1 보다 작아지지 않는다 (줄이지 않음)
+    // 화면 맞추기: 창(스크롤바 뺀 크기)에 맞춰 가로 · 세로 중 먼저 꽉 차는 쪽에 맞춘 배율로 키우거나 줄인다 (최소 STAGE_MIN)
     //   모든 화면은 높이 768 안에 들어간다 (글쓰기 · 글 보기도 책 높이 고정, 넘치는 곳은 안에서 스크롤). 그래서 배율은 창 크기로만 정해 화면을 오가도 흔들리지 않는다
-    //   top: 가로에 맞춰 키워 위아래가 남으면 가운데로 내린다
-    const [stage, setStage] = useState({ scale: 1, top: 0 });
+    //   top · left: 남는 위아래 · 양옆은 가운데로 맞춘다 (남는 곳은 각 화면의 바깥 배경색 --color-outside)
+    //   frameW · frameH: 바깥 틀(.app-frame)의 크기. 창 안에 다 들어가면 창 크기와 같아 페이지가 스크롤되지 않고(휠로 화면이 움직이지 않음),
+    //                    최소 배율로도 넘치면 그만큼 커져서 페이지 스크롤로 본다
+    //   입력칸에 쓰는 중에 높이만 바뀌면(화면 키보드) 배율을 그대로 둔다 (2026-11-30. 예전: 1 보다 작아지지 않음 = 줄이지 않음)
+    const [stage, setStage] = useState({ scale: 1, top: 0, left: 0, frameW: STAGE_W, frameH: STAGE_H });
     useEffect(() => {
+        let lastW = null;
         const fit = () => {
             const w = document.documentElement.clientWidth;
             const h = document.documentElement.clientHeight;
-            const scale = Math.max(1, Math.min(w / STAGE_W, h / STAGE_H));
-            setStage({ scale, top: scale > 1 ? Math.max(0, (h - STAGE_H * scale) / 2) : 0 });
+            if (lastW !== null && w === lastW && typing()) return;
+            lastW = w;
+            const scale = Math.max(STAGE_MIN, Math.min(w / STAGE_W, h / STAGE_H));
+            const sw = STAGE_W * scale;
+            const sh = STAGE_H * scale;
+            setStage({
+                scale,
+                top: Math.max(0, (h - sh) / 2),
+                left: Math.max(0, (w - sw) / 2),
+                frameW: Math.max(w, Math.ceil(sw)),
+                frameH: Math.max(h, Math.ceil(sh)),
+            });
         };
         fit();
         window.addEventListener("resize", fit);
@@ -145,7 +169,8 @@ export default function App() {
     }, [startupAttempt]);
 
     return (
-        <div className="app-stage" style={{ "--stage-scale": stage.scale, "--stage-top": `${stage.top}px` }}>
+        <div className="app-frame" style={{ "--frame-w": `${stage.frameW}px`, "--frame-h": `${stage.frameH}px` }}>
+        <div className="app-stage" style={{ "--stage-scale": stage.scale, "--stage-top": `${stage.top}px`, "--stage-left": `${stage.left}px` }}>
             {/* 1. 사용자 확인 결과를 받은 뒤 시작하기로 다음 화면에 진입 */}
             {page === "checking" && (
                 <StartPage
@@ -155,8 +180,11 @@ export default function App() {
                         if (startup.status === "ready") setPage(startup.destination);
                     }}
                     onRetry={retryStartup}
+                    onAbout={() => setPage("about")}
                 />
             )}
+            {/* 정보: 만든 사람 · 사용한 기술 · 라이선스. 돌아가면 시작 화면 (사용자 확인 결과는 그대로) */}
+            {page === "about" && <AboutPage onBack={() => setPage("checking")} />}
 
             {/* 2. 별명 설정 화면 */}
             {page === "nickname" && (
@@ -334,6 +362,7 @@ export default function App() {
                     onAuthError={handleAuthError}
                 />
             )}
+        </div>
         </div>
     );
 }
