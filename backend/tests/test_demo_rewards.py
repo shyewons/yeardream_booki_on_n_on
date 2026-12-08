@@ -28,6 +28,16 @@ class DemoRewardTests(unittest.TestCase):
             INSERT INTO clothes VALUES (1), (2), (3);
             INSERT INTO user_clothes VALUES (10, 1, 'original');
         ''')
+        for definition in ('fairy_topic_id INTEGER', 'finished_at TEXT'):
+            self.conn.execute('ALTER TABLE books ADD COLUMN ' + definition)
+        for definition in ('diary_date TEXT', 'day_done_at TEXT'):
+            self.conn.execute('ALTER TABLE entries ADD COLUMN ' + definition)
+        for definition in ('id INTEGER', 'original TEXT', 'revised TEXT',
+                           'fairy_topic_id INTEGER', 'attempt_count INTEGER',
+                           'invalid_reasons TEXT', 'has_correction INTEGER',
+                           'correction_mode TEXT', 'expression_choice TEXT', 'written_at TEXT'):
+            self.conn.execute('ALTER TABLE sentences ADD COLUMN ' + definition)
+        self.conn.commit()
         env = patch.dict(os.environ, {'DEMO_UNLOCK_ALL_CLOTHES': '1'})
         env.start()
         self.addCleanup(env.stop)
@@ -40,6 +50,9 @@ class DemoRewardTests(unittest.TestCase):
 
     def query(self, sql, params=None):
         return [dict(row) for row in self.conn.execute(sql, params or {})]
+
+    def insert(self, sql, params=None):
+        return self.conn.execute(sql, params or {}).lastrowid
 
     def transaction(self, fn):
         with self.conn:
@@ -81,6 +94,37 @@ class DemoRewardTests(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             books.complete_entry(10, 1)
         self.assertEqual(self.query('SELECT status FROM entries WHERE id = 1')[0]['status'], 'writing')
+
+    def test_fairy_first_sentence_grants_without_complete_entry(self):
+        for topic in (None, 1):
+            with self.subTest(topic=topic):
+                self.conn.execute('DELETE FROM sentences WHERE entry_id = 2')
+                self.conn.execute('DELETE FROM user_clothes WHERE clothes_id != 1')
+                self.conn.execute('UPDATE books SET fairy_topic_id = ? WHERE id = 2', (topic,))
+                self.conn.commit()
+                data = {'original': '토끼가 숲으로 갔다.'}
+                books.save_sentence(10, 2, 1, data)
+                books.save_sentence(10, 2, 1, data)
+                self.assertEqual(len(self.owned()), 3)
+                self.assertEqual(self.query('SELECT status FROM entries WHERE id = 2')[0]['status'], 'writing')
+                self.assertEqual(self.owned(20), [])
+
+    def test_fairy_sentence_disabled_and_foreign_entry(self):
+        self.conn.execute('DELETE FROM sentences WHERE entry_id = 2')
+        self.conn.commit()
+        with patch.dict(os.environ, {'DEMO_UNLOCK_ALL_CLOTHES': '0'}):
+            books.save_sentence(10, 2, 1, {'original': '토끼가 숲으로 갔다.'})
+        self.assertEqual(len(self.owned()), 1)
+        self.assertIsNone(books.save_sentence(20, 2, 1, {'original': '토끼가 숲으로 갔다.'}))
+        self.assertEqual(self.owned(20), [])
+
+    def test_fairy_grant_failure_rolls_back_sentence(self):
+        self.conn.execute('DELETE FROM sentences WHERE entry_id = 2')
+        self.conn.commit()
+        self.conn.execute('DROP TABLE clothes')
+        with self.assertRaises(sqlite3.OperationalError):
+            books.save_sentence(10, 2, 1, {'original': '토끼가 숲으로 갔다.'})
+        self.assertEqual(self.query('SELECT * FROM sentences WHERE entry_id = 2'), [])
 
 
 if __name__ == '__main__':

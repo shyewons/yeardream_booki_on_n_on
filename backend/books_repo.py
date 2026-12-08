@@ -938,6 +938,9 @@ def save_sentence(user_id, entry_id, seq, data, insert=False):
                                  draft_text = NULL, draft_saved_at = NULL, draft_mode = NULL, draft_seq = NULL
                            WHERE id = :eid""", {"now": now, "eid": entry_id})
         done_now = _mark_day_done(tx, entry_id, info, now) if changed else None
+        # 동화 화면은 완료 저장 없이 문장별로 저장한다. 첫 문장부터 데모 지급.
+        if info["kind"] == "fairy":
+            _grant_demo_clothes(tx, user_id)
         entry = tx.query("SELECT id, status, edited_at, saved_at, day_done_at FROM entries WHERE id = :eid", {"eid": entry_id})[0]
         return {"sentence_id": sid, "seq": seq, "changed": changed, "reason": why, "saved_at": now, "entry": entry,
                 "day_done": done_now is not None}
@@ -1074,7 +1077,7 @@ def save_draft(user_id, entry_id, data):
 
 
 def _grant_demo_clothes(tx, user_id):
-    """데모 전용: 완료 저장과 같은 트랜잭션에서 전체 의상을 지급한다.
+    """데모 전용: 일기 완료 저장 / 동화 문장 저장과 같은 트랜잭션에서 전체 의상 지급.
 
     기본 OFF. 기존 보유 의상과 획득 시각은 유지하고 정식 보상 달성 기록은 만들지 않는다.
     모드를 꺼도 이미 지급된 의상은 남는다.
