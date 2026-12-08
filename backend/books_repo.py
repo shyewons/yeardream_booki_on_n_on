@@ -1073,6 +1073,19 @@ def save_draft(user_id, entry_id, data):
     return db.run_in_transaction(work)
 
 
+def _grant_demo_clothes(tx, user_id):
+    """데모 전용: 완료 저장과 같은 트랜잭션에서 전체 의상을 지급한다.
+
+    기본 OFF. 기존 보유 의상과 획득 시각은 유지하고 정식 보상 달성 기록은 만들지 않는다.
+    모드를 꺼도 이미 지급된 의상은 남는다.
+    """
+    if os.environ.get("DEMO_UNLOCK_ALL_CLOTHES", "0").strip() != "1":
+        return
+    tx.execute("""INSERT IGNORE INTO user_clothes (user_id, clothes_id, acquired_at)
+                  SELECT :uid, id, :now FROM clothes ORDER BY id""",
+               {"uid": user_id, "now": _now_str()})
+
+
 def complete_entry(user_id, entry_id):
     """'이야기 저장하기': 상태를 done 으로 바꾸고 저장 시각을 남긴다. 글이 없거나 내 글이 아니면 None. 여러 번 눌러도 된다."""
     def work(tx):
@@ -1084,6 +1097,7 @@ def complete_entry(user_id, entry_id):
         tx.execute("""UPDATE entries SET status = 'done', saved_at = :now,
                              draft_text = NULL, draft_saved_at = NULL, draft_mode = NULL, draft_seq = NULL
                        WHERE id = :eid""", {"now": _now_str(), "eid": entry_id})
+        _grant_demo_clothes(tx, user_id)
         entry = tx.query("SELECT id, status, edited_at, saved_at FROM entries WHERE id = :eid", {"eid": entry_id})[0]
         return {"entry": entry, "sentence_count": n}
 
